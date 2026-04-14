@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X班续报状态查询</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px 30px;
+            width: 100%;
+            max-width: 450px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .title { text-align: center; font-size: 22px; font-weight: bold; color: #333; margin-bottom: 10px; }
+        .subtitle { text-align: center; font-size: 14px; color: #999; margin-bottom: 30px; }
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; font-size: 14px; color: #666; margin-bottom: 8px; }
+        .input-group input {
+            width: 100%; padding: 14px 16px; border: 2px solid #e0e0e0;
+            border-radius: 10px; font-size: 16px; transition: border-color 0.3s;
+        }
+        .input-group input:focus { outline: none; border-color: #667eea; }
+        .btn {
+            width: 100%; padding: 14px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; border-radius: 10px; font-size: 16px; font-weight: bold;
+            cursor: pointer; transition: transform 0.2s, opacity 0.2s; margin-bottom: 10px;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .btn-secondary { background: #999; }
+        .btn-small { width: auto; padding: 8px 16px; font-size: 14px; }
+        .btn-outline { background: transparent; border: 2px solid #667eea; color: #667eea; }
+        .btn-danger { background: #c62828; }
+
+        .result {
+            margin-top: 30px; padding: 20px; border-radius: 12px;
+            text-align: left; display: none; background: #f9f9f9;
+        }
+        .result.show { display: block; animation: fadeIn 0.3s ease; }
+        .result-item { padding: 10px 0; border-bottom: 1px solid #eee; }
+        .result-item:last-child { border-bottom: none; }
+        .result-label { font-size: 14px; color: #999; margin-bottom: 4px; }
+        .result-text { font-size: 16px; color: #333; font-weight: 500; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #bbb; }
+        .admin-link { text-align: center; margin-top: 15px; font-size: 12px; color: #999; cursor: pointer; text-decoration: underline; }
+
+        .admin-panel { display: none; }
+        .admin-panel.show { display: block; }
+        .data-list { margin-top: 20px; max-height: 300px; overflow-y: auto; }
+        .data-item {
+            padding: 12px; background: #f5f5f5; border-radius: 8px; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+        }
+        .data-item input { padding: 6px 8px; font-size: 14px; border: 1px solid #ddd; border-radius: 4px; width: 100%; }
+        .data-item .col { flex: 1; min-width: 70px; }
+        .data-item .delete-btn { color: #c62828; cursor: pointer; white-space: nowrap; padding: 0 5px; font-size: 13px; }
+        .add-form { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .add-form input { flex: 1; min-width: 70px; }
+        .password-error { color: #c62828; font-size: 14px; text-align: center; display: none; margin-bottom: 10px; }
+
+        .import-section { margin-top: 20px; padding-top: 20px; border-top: 1px solid #eee; }
+        .import-section h4 { margin-bottom: 10px; font-size: 14px; color: #666; }
+        .import-result { font-size: 12px; color: #333; margin-top: 10px; padding: 10px; background: #f5f5f5; border-radius: 8px; }
+
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 10px 20px; border-radius: 20px;
+            font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 9999;
+        }
+        .toast.show { opacity: 1; }
+
+        .loading-overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(255,255,255,0.6); z-index: 100;
+            align-items: center; justify-content: center; flex-direction: column; gap: 12px;
+        }
+        .loading-overlay.show { display: flex; }
+        .spinner {
+            width: 36px; height: 36px; border: 3px solid #e0e0e0;
+            border-top-color: #667eea; border-radius: 50%; animation: spin 0.7s linear infinite;
+        }
+        .loading-text { font-size: 14px; color: #666; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">请稍候...</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- 查询页面 -->
+<div class="container" id="queryPage">
+    <div class="title">续报状态查询</div>
+    <div class="subtitle">请输入学员编号查询</div>
+    <div class="input-group">
+        <label>学员编号</label>
+        <input type="text" id="studentId" placeholder="例如：X001" autocomplete="off">
+    </div>
+    <button class="btn" id="queryBtn" onclick="queryResult()">查询</button>
+    <div id="result" class="result">
+        <div class="result-item">
+            <div class="result-label">学员姓名</div>
+            <div id="nameText" class="result-text"></div>
+        </div>
+        <div class="result-item">
+            <div class="result-label">续报状态</div>
+            <div id="statusText" class="result-text"></div>
+        </div>
+        <div class="result-item">
+            <div class="result-label">后续操作</div>
+            <div id="nextText" class="result-text"></div>
+        </div>
+    </div>
+    <div class="footer">如有疑问请联系老师</div>
+    <div class="admin-link" onclick="showAdminLogin()">管理后台</div>
+</div>
+
+<!-- 登录页面 -->
+<div class="container" id="loginPage" style="display:none;">
+    <div class="title">管理后台</div>
+    <div class="subtitle">请输入密码</div>
+    <div class="input-group">
+        <label>密码</label>
+        <input type="password" id="adminPassword" placeholder="请输入密码">
+    </div>
+    <button class="btn" onclick="checkPassword()">登录</button>
+    <button class="btn" style="background:#999;" onclick="showQueryPage()">返回</button>
+    <div class="password-error" id="passwordError">密码错误</div>
+</div>
+
+<!-- 管理后台 -->
+<div class="container admin-panel" id="adminPage">
+    <div class="title">数据管理</div>
+    <button class="btn" style="background:#666;margin-bottom:15px;" onclick="showQueryPage()">返回查询</button>
+
+    <div class="add-form">
+        <input type="text" id="newId" placeholder="学员编号">
+        <input type="text" id="newName" placeholder="学员姓名">
+        <input type="text" id="newStatus" placeholder="续报状态">
+        <input type="text" id="newNext" placeholder="后续操作">
+        <button class="btn btn-small" onclick="addData()">添加</button>
+    </div>
+
+    <div class="data-list" id="dataList"></div>
+
+    <div class="import-section">
+        <h4>Excel 批量导入</h4>
+        <button class="btn btn-small btn-outline" onclick="downloadTemplate()" style="margin-bottom:10px;">下载模板</button>
+        <input type="file" id="excelFile" accept=".xlsx,.xls" onchange="importExcel()">
+        <p style="font-size:12px;color:#999;margin-top:6px;">格式：A列编号 B列姓名 C列状态 D列后续</p>
+        <div id="importResult" class="import-result" style="display:none;"></div>
+    </div>
+</div>
+
+<script>
+const ADMIN_PASSWORD = "xclass123";
+const API = "/api/feishu";
+
+// ─── 工具函数 ───────────────────────────────────────────
+let cachedRecords = [];
+
+function showLoading(text = "请稍候...") {
+    document.getElementById("loadingText").innerText = text;
+    document.getElementById("loadingOverlay").classList.add("show");
+}
+function hideLoading() {
+    document.getElementById("loadingOverlay").classList.remove("show");
+}
+function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.innerText = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 2500);
+}
+
+async function apiFetch(body) {
+    const res = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "请求失败");
+    return data;
+}
+
+// ─── 查询 ───────────────────────────────────────────────
+async function queryResult() {
+    const id = document.getElementById("studentId").value.trim().toUpperCase();
+    if (!id) { showToast("请输入学员编号"); return; }
+
+    const btn = document.getElementById("queryBtn");
+    btn.disabled = true;
+    showLoading("查询中...");
+
+    try {
+        const data = await apiFetch({ action: "list" });
+        cachedRecords = data.records;
+        const record = data.records.find(r => r.id === id);
+        const res = document.getElementById("result");
+        res.classList.add("show");
+        if (record) {
+            document.getElementById("nameText").innerText = record.name || "-";
+            document.getElementById("statusText").innerText = record.status || "-";
+            document.getElementById("nextText").innerText = record.next || "-";
+        } else {
+            document.getElementById("nameText").innerText = "未找到该学员";
+            document.getElementById("statusText").innerText = "-";
+            document.getElementById("nextText").innerText = "请联系老师确认编号";
+        }
+    } catch (e) {
+        showToast("查询失败：" + e.message);
+    } finally {
+        hideLoading();
+        btn.disabled = false;
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("studentId").addEventListener("keypress", e => {
+        if (e.key === "Enter") queryResult();
+    });
+    document.getElementById("adminPassword").addEventListener("keypress", e => {
+        if (e.key === "Enter") checkPassword();
+    });
+});
+
+// ─── 页面切换 ────────────────────────────────────────────
+function showAdminLogin() {
+    document.getElementById("queryPage").style.display = "none";
+    document.getElementById("loginPage").style.display = "block";
+    document.getElementById("adminPage").classList.remove("show");
+}
+function checkPassword() {
+    if (document.getElementById("adminPassword").value === ADMIN_PASSWORD) {
+        document.getElementById("loginPage").style.display = "none";
+        document.getElementById("adminPage").classList.add("show");
+        loadAdminData();
+    } else {
+        document.getElementById("passwordError").style.display = "block";
+    }
+}
+function showQueryPage() {
+    document.getElementById("queryPage").style.display = "block";
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("adminPage").classList.remove("show");
+    document.getElementById("adminPassword").value = "";
+    document.getElementById("passwordError").style.display = "none";
+}
+
+// ─── 后台数据操作 ─────────────────────────────────────────
+async function loadAdminData() {
+    showLoading("加载数据...");
+    try {
+        const data = await apiFetch({ action: "list" });
+        cachedRecords = data.records;
+        renderList();
+    } catch (e) {
+        showToast("加载失败：" + e.message);
+    } finally {
+        hideLoading();
+    }
+}
+
+function renderList() {
+    const list = document.getElementById("dataList");
+    list.innerHTML = "";
+    if (cachedRecords.length === 0) {
+        list.innerHTML = '<p style="text-align:center;color:#999;font-size:14px;padding:20px;">暂无数据</p>';
+        return;
+    }
+    cachedRecords.forEach(record => {
+        const div = document.createElement("div");
+        div.className = "data-item";
+        div.dataset.recordId = record.recordId;
+        div.innerHTML = `
+            <div class="col" style="font-size:13px;font-weight:500;color:#555;">${record.id}</div>
+            <div class="col"><input value="${record.name}" placeholder="姓名" data-field="name"></div>
+            <div class="col"><input value="${record.status}" placeholder="续报状态" data-field="status"></div>
+            <div class="col"><input value="${record.next}" placeholder="后续操作" data-field="next"></div>
+            <span class="delete-btn" onclick="delRecord('${record.recordId}')">删除</span>
+        `;
+        // 绑定 blur 保存
+        div.querySelectorAll("input[data-field]").forEach(input => {
+            input.addEventListener("blur", () => updateRecord(record.recordId, div));
+        });
+        list.appendChild(div);
+    });
+}
+
+async function addData() {
+    const id = document.getElementById("newId").value.trim().toUpperCase();
+    const name = document.getElementById("newName").value.trim();
+    const status = document.getElementById("newStatus").value.trim();
+    const next = document.getElementById("newNext").value.trim();
+    if (!id) { showToast("请输入学员编号"); return; }
+
+    showLoading("添加中...");
+    try {
+        await apiFetch({ action: "create", id, name, status, next });
+        document.getElementById("newId").value = "";
+        document.getElementById("newName").value = "";
+        document.getElementById("newStatus").value = "";
+        document.getElementById("newNext").value = "";
+        showToast("添加成功");
+        await loadAdminData();
+    } catch (e) {
+        showToast("添加失败：" + e.message);
+    } finally {
+        hideLoading();
+    }
+}
+
+async function updateRecord(recordId, div) {
+    const inputs = div.querySelectorAll("input[data-field]");
+    const fields = {};
+    inputs.forEach(i => { fields[i.dataset.field] = i.value.trim(); });
+    const record = cachedRecords.find(r => r.recordId === recordId);
+    if (!record) return;
+
+    try {
+        await apiFetch({
+            action: "update",
+            recordId,
+            id: record.id,
+            name: fields.name,
+            status: fields.status,
+            next: fields.next,
+        });
+        showToast("已保存");
+        record.name = fields.name;
+        record.status = fields.status;
+        record.next = fields.next;
+    } catch (e) {
+        showToast("保存失败：" + e.message);
+    }
+}
+
+async function delRecord(recordId) {
+    if (!confirm("确定删除这条记录？")) return;
+    showLoading("删除中...");
+    try {
+        await apiFetch({ action: "delete", recordId });
+        showToast("已删除");
+        await loadAdminData();
+    } catch (e) {
+        showToast("删除失败：" + e.message);
+    } finally {
+        hideLoading();
+    }
+}
+
+// ─── Excel ────────────────────────────────────────────────
+function downloadTemplate() {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+        ["学员编号", "学员姓名", "续报状态", "后续操作"],
+        ["X001", "张三", "已续报", "等待开课通知"],
+        ["X002", "李四", "未续报", "请联系老师"],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, "模板");
+    XLSX.writeFile(wb, "学员信息模板.xlsx");
+}
+
+async function importExcel() {
+    const file = document.getElementById("excelFile").files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async e => {
+        try {
+            const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+            const arr = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+            const records = [];
+            for (let i = 1; i < arr.length; i++) {
+                const row = arr[i];
+                if (!row[0]) continue;
+                records.push({
+                    id: String(row[0]).trim().toUpperCase(),
+                    name: row[1] ? String(row[1]).trim() : "",
+                    status: row[2] ? String(row[2]).trim() : "",
+                    next: row[3] ? String(row[3]).trim() : "",
+                });
+            }
+            if (records.length === 0) { showToast("文件中没有有效数据"); return; }
+
+            showLoading(`导入 ${records.length} 条数据...`);
+            await apiFetch({ action: "batch_create", records });
+            document.getElementById("excelFile").value = "";
+            const r = document.getElementById("importResult");
+            r.style.display = "block";
+            r.innerText = `导入成功：${records.length} 条`;
+            showToast(`已导入 ${records.length} 条`);
+            await loadAdminData();
+        } catch (e) {
+            showToast("导入失败：" + e.message);
+        } finally {
+            hideLoading();
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+</script>
+</body>
+</html>
